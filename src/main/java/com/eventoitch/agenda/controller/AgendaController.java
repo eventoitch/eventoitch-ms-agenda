@@ -36,34 +36,68 @@ public class AgendaController {
     }
 
     @GetMapping("evento/{eventoId}")
-    public ResponseEntity<AgendaResponseDTO> getByEvento(@PathVariable Long eventoId) {
+    public ResponseEntity<List<AgendaResponseDTO>> getByEvento(@PathVariable Long eventoId) {
         return ResponseEntity.ok(agendaService.getByEvento(eventoId));
+    }
+
+    /** Todos los parametros son opcionales y se combinan con AND. */
+    @GetMapping("buscar")
+    public ResponseEntity<List<AgendaResponseDTO>> buscar(
+            @RequestParam(required = false) Long eventoId,
+            @RequestParam(required = false) String evento,
+            @RequestParam(required = false) Long espacioId,
+            @RequestParam(required = false) String espacio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaDesde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaHasta,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime hora,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime horaDesde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime horaHasta) {
+        AgendaFiltroDTO filtro = AgendaFiltroDTO.builder().eventoId(eventoId).evento(evento)
+                .espacioId(espacioId).espacio(espacio).fecha(fecha).fechaDesde(fechaDesde).fechaHasta(fechaHasta)
+                .hora(hora).horaDesde(horaDesde).horaHasta(horaHasta).build();
+        return ResponseEntity.ok(agendaService.buscar(filtro));
     }
 
     @GetMapping("espacio/{espacioId}")
     public ResponseEntity<List<AgendaResponseDTO>> getByEspacio(
             @PathVariable Long espacioId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
-        return ResponseEntity.ok(agendaService.getByEspacioYFecha(espacioId, fecha));
+        return ResponseEntity.ok(agendaService.buscar(
+                AgendaFiltroDTO.builder().espacioId(espacioId).fecha(fecha).build()));
     }
 
     @GetMapping("disponibilidad")
     public ResponseEntity<DisponibilidadDTO> disponibilidad(
             @RequestParam Long espacioId,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime horaInicio,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime horaFin) {
-        return ResponseEntity.ok(agendaService.consultarDisponibilidad(espacioId, fecha, horaInicio, horaFin));
+        return ResponseEntity.ok(agendaService.consultarDisponibilidad(espacioId, fechaInicio, fechaFin,
+                horaInicio, horaFin));
     }
 
-    @PutMapping("evento/{eventoId}")
-    public ResponseEntity<AgendaResponseDTO> actualizar(@PathVariable Long eventoId,
+    @PutMapping("{idAgenda}")
+    public ResponseEntity<AgendaResponseDTO> actualizar(@PathVariable Long idAgenda,
                                                         @RequestBody AgendaUpdateDTO request) {
-        return ResponseEntity.ok(agendaService.actualizarPorEvento(eventoId, request));
+        return ResponseEntity.ok(agendaService.actualizar(idAgenda, request));
+    }
+
+    @PutMapping("evento/{eventoId}/titulo")
+    public ResponseEntity<Void> actualizarTitulo(@PathVariable Long eventoId, @RequestBody TituloEventoDTO request) {
+        agendaService.actualizarTituloEvento(eventoId, request.getTitulo());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("{idAgenda}")
+    public ResponseEntity<Void> liberar(@PathVariable Long idAgenda) {
+        agendaService.liberar(idAgenda);
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("evento/{eventoId}")
-    public ResponseEntity<Void> liberar(@PathVariable Long eventoId) {
+    public ResponseEntity<Void> liberarPorEvento(@PathVariable Long eventoId) {
         agendaService.liberarPorEvento(eventoId);
         return ResponseEntity.noContent().build();
     }

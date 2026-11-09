@@ -12,15 +12,25 @@ public interface AgendaService {
 
     AgendaResponseDTO getById(Long idAgenda);
 
-    AgendaResponseDTO getByEvento(Long eventoId);
+    /** Todas las programaciones activas de un evento, ordenadas por fecha y hora. */
+    List<AgendaResponseDTO> getByEvento(Long eventoId);
 
     List<AgendaResponseDTO> getAll();
 
-    List<AgendaResponseDTO> getByEspacioYFecha(Long espacioId, LocalDate fecha);
+    /** Busqueda por evento, espacio, fecha o rango de fechas, hora o rango de horas. */
+    List<AgendaResponseDTO> buscar(AgendaFiltroDTO filtro);
 
-    DisponibilidadDTO consultarDisponibilidad(Long espacioId, LocalDate fecha, LocalTime horaInicio, LocalTime horaFin);
+    DisponibilidadDTO consultarDisponibilidad(Long espacioId, LocalDate fechaInicio, LocalDate fechaFin,
+                                              LocalTime horaInicio, LocalTime horaFin);
 
-    AgendaResponseDTO actualizarPorEvento(Long eventoId, AgendaUpdateDTO request);
+    AgendaResponseDTO actualizar(Long idAgenda, AgendaUpdateDTO request);
 
+    /** Mantiene al dia el titulo copiado en las agendas del evento. */
+    void actualizarTituloEvento(Long eventoId, String titulo);
+
+    /** Libera una sola programacion. */
+    void liberar(Long idAgenda);
+
+    /** Libera todas las programaciones del evento. */
     void liberarPorEvento(Long eventoId);
 }

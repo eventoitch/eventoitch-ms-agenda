@@ -18,7 +18,8 @@ import java.time.LocalTime;
 public class AgendaUpdateDTO {
 
     private Long espacioId;
-    private LocalDate fecha;
+    private LocalDate fechaInicio;
+    private LocalDate fechaFin;
     private LocalTime horaInicio;
     private LocalTime horaFin;
 }

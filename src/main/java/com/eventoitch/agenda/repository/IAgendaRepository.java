@@ -2,30 +2,33 @@ package com.eventoitch.agenda.repository;
 
 import com.eventoitch.agenda.entity.Agenda;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Optional;
 
-public interface IAgendaRepository extends JpaRepository<Agenda, Long> {
+public interface IAgendaRepository extends JpaRepository<Agenda, Long>, JpaSpecificationExecutor<Agenda> {
 
-    Optional<Agenda> findByEventoId(Long eventoId);
+    List<Agenda> findByEventoIdAndEstatusOrderByFechaInicioAscHoraInicioAsc(Long eventoId, Integer estatus);
 
     List<Agenda> findByEstatus(Integer estatus);
 
-    List<Agenda> findByEspacioIdAndFechaAndEstatusOrderByHoraInicio(Long espacioId, LocalDate fecha, Integer estatus);
-
-    /** Reservas activas del espacio que se traslapan con el rango pedido (excluyendo un evento, si aplica). */
-    @Query("SELECT a FROM Agenda a WHERE a.espacioId = :espacioId AND a.fecha = :fecha " +
+    /**
+     * Reservas activas del espacio que se traslapan con el rango de fechas y de horas pedido
+     * (excluyendo una agenda, si aplica, para poder reprogramarla sin chocar consigo misma).
+     */
+    @Query("SELECT a FROM Agenda a WHERE a.espacioId = :espacioId " +
             "AND a.estatus = 1 AND a.estadoDisponibilidad = com.eventoitch.agenda.entity.EstadoDisponibilidad.OCUPADO " +
+            "AND a.fechaInicio <= :fechaFin AND a.fechaFin >= :fechaInicio " +
             "AND a.horaInicio < :horaFin AND a.horaFin > :horaInicio " +
-            "AND (:excluirEventoId IS NULL OR a.eventoId <> :excluirEventoId)")
+            "AND (:excluirAgendaId IS NULL OR a.idAgenda <> :excluirAgendaId)")
     List<Agenda> findConflictos(@Param("espacioId") Long espacioId,
-                                @Param("fecha") LocalDate fecha,
+                                @Param("fechaInicio") LocalDate fechaInicio,
+                                @Param("fechaFin") LocalDate fechaFin,
                                 @Param("horaInicio") LocalTime horaInicio,
                                 @Param("horaFin") LocalTime horaFin,
-                                @Param("excluirEventoId") Long excluirEventoId);
+                                @Param("excluirAgendaId") Long excluirAgendaId);
 }

@@ -19,8 +19,11 @@ public class AgendaResponseDTO {
 
     private Long idAgenda;
     private Long eventoId;
+    private String tituloEvento;
     private Long espacioId;
-    private LocalDate fecha;
+    private String nombreEspacio;
+    private LocalDate fechaInicio;
+    private LocalDate fechaFin;
     private LocalTime horaInicio;
     private LocalTime horaFin;
     private EstadoDisponibilidad estadoDisponibilidad;

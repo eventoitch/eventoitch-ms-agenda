@@ -19,8 +19,10 @@ public class AgendaMapper {
     /** Copia los datos del request sobre la entidad y la deja activa y ocupada. */
     public static void applyRequest(Agenda agenda, AgendaRequestDTO dto) {
         agenda.setEventoId(dto.getEventoId());
+        agenda.setTituloEvento(dto.getTituloEvento());
         agenda.setEspacioId(dto.getEspacioId());
-        agenda.setFecha(dto.getFecha());
+        agenda.setFechaInicio(dto.getFechaInicio());
+        agenda.setFechaFin(dto.getFechaFin() != null ? dto.getFechaFin() : dto.getFechaInicio());
         agenda.setHoraInicio(dto.getHoraInicio());
         agenda.setHoraFin(dto.getHoraFin());
         agenda.setEstadoDisponibilidad(EstadoDisponibilidad.OCUPADO);
@@ -31,8 +33,11 @@ public class AgendaMapper {
         return AgendaResponseDTO.builder()
                 .idAgenda(agenda.getIdAgenda())
                 .eventoId(agenda.getEventoId())
+                .tituloEvento(agenda.getTituloEvento())
                 .espacioId(agenda.getEspacioId())
-                .fecha(agenda.getFecha())
+                .nombreEspacio(agenda.getNombreEspacio())
+                .fechaInicio(agenda.getFechaInicio())
+                .fechaFin(agenda.getFechaFin())
                 .horaInicio(agenda.getHoraInicio())
                 .horaFin(agenda.getHoraFin())
                 .estadoDisponibilidad(agenda.getEstadoDisponibilidad())
