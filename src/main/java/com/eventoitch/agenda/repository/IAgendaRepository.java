@@ -16,6 +16,17 @@ public interface IAgendaRepository extends JpaRepository<Agenda, Long>, JpaSpeci
 
     List<Agenda> findByEstatus(Integer estatus);
 
+    /** Reservas activas y ocupadas de un espacio que tocan el rango de fechas (para mostrar sus horarios ocupados). */
+    @Query("SELECT a FROM Agenda a WHERE a.espacioId = :espacioId " +
+            "AND a.estatus = 1 AND a.estadoDisponibilidad = com.eventoitch.agenda.entity.EstadoDisponibilidad.OCUPADO " +
+            "AND a.fechaInicio <= :hasta AND a.fechaFin >= :desde " +
+            "AND (:excluirAgendaId IS NULL OR a.idAgenda <> :excluirAgendaId) " +
+            "ORDER BY a.fechaInicio, a.horaInicio")
+    List<Agenda> findOcupadas(@Param("espacioId") Long espacioId,
+                              @Param("desde") LocalDate desde,
+                              @Param("hasta") LocalDate hasta,
+                              @Param("excluirAgendaId") Long excluirAgendaId);
+
     /**
      * Reservas activas del espacio que se traslapan con el rango de fechas y de horas pedido
      * (excluyendo una agenda, si aplica, para poder reprogramarla sin chocar consigo misma).

@@ -203,6 +203,58 @@ class AgendaServiceImplTest {
         assertTrue(response.isDisponible());
     }
 
+    @Test
+    void ocupacionRepartePorDiaLasReservasDeVariosDiasDentroDelRango() {
+        Agenda a = agendaActiva();          // 5 y 6 de noviembre, 10:00-12:00
+        a.setTituloEvento("Torneo");
+        Agenda b = agendaActiva();          // solo el 6, mas temprano
+        b.setIdAgenda(6L);
+        b.setFechaInicio(LocalDate.of(2026, 11, 6));
+        b.setHoraInicio(LocalTime.of(8, 0));
+        b.setHoraFin(LocalTime.of(9, 0));
+        when(repository.findOcupadas(10L, LocalDate.of(2026, 11, 6), LocalDate.of(2026, 11, 7), null))
+                .thenReturn(List.of(a, b));
+
+        var r = service.ocupacionEspacio(10L, LocalDate.of(2026, 11, 6), LocalDate.of(2026, 11, 7), null);
+
+        assertEquals(1, r.dias().size());                                   // se recorta al rango pedido: solo el 6
+        assertEquals(LocalDate.of(2026, 11, 6), r.dias().get(0).fecha());
+        assertEquals(LocalTime.of(8, 0), r.dias().get(0).franjas().get(0).horaInicio());   // ordenadas por hora
+        assertEquals(2, r.dias().get(0).franjas().size());
+    }
+
+    @Test
+    void ocupacionSinReservasDevuelveDiasVacios() {
+        when(repository.findOcupadas(eq(10L), any(), any(), isNull())).thenReturn(List.of());
+
+        var r = service.ocupacionEspacio(10L, LocalDate.of(2026, 11, 6), null, null);
+
+        assertTrue(r.dias().isEmpty());
+        assertEquals(LocalDate.of(2026, 12, 6), r.hasta());                 // por defecto 30 dias despues
+    }
+
+    @Test
+    void ocupacionConRangoInvertidoOMuyGrandeResponde400() {
+        var invertido = assertThrows(ResponseStatusException.class, () -> service.ocupacionEspacio(
+                10L, LocalDate.of(2026, 11, 6), LocalDate.of(2026, 11, 1), null));
+        var enorme = assertThrows(ResponseStatusException.class, () -> service.ocupacionEspacio(
+                10L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), null));
+        assertEquals(HttpStatus.BAD_REQUEST, invertido.getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, enorme.getStatusCode());
+    }
+
+    @Test
+    void reservarReutilizaElEspacioEnCacheEntreReservas() {
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1));
+        when(repository.findConflictos(eq(10L), any(), any(), any(), any(), isNull())).thenReturn(List.of());
+        when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.reservar(request);
+        service.reservar(request);
+
+        verify(espacioClient, times(1)).getEspacioById(10L);
+    }
+
     /** Evita el choque de nombres entre ArgumentMatchers.any() generico y el tipo Specification. */
     private static final class ArgumentMatchersSpec {
         @SuppressWarnings("unchecked")

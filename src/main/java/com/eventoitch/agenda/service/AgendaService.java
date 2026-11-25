@@ -23,6 +23,13 @@ public interface AgendaService {
     DisponibilidadDTO consultarDisponibilidad(Long espacioId, LocalDate fechaInicio, LocalDate fechaFin,
                                               LocalTime horaInicio, LocalTime horaFin);
 
+    /**
+     * Horarios ocupados de un espacio entre dos fechas, por dia (maximo 92 dias).
+     * Si desde es null se usa hoy; si hasta es null, 30 dias despues de desde.
+     * excluirAgendaId permite ignorar una reserva (p. ej. la que se esta reprogramando).
+     */
+    OcupacionEspacioDTO ocupacionEspacio(Long espacioId, LocalDate desde, LocalDate hasta, Long excluirAgendaId);
+
     AgendaResponseDTO actualizar(Long idAgenda, AgendaUpdateDTO request);
 
     /** Mantiene al dia el titulo copiado en las agendas del evento. */

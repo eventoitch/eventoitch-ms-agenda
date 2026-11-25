@@ -8,6 +8,7 @@ import com.eventoitch.agenda.mapper.AgendaMapper;
 import com.eventoitch.agenda.repository.AgendaSpecs;
 import com.eventoitch.agenda.repository.IAgendaRepository;
 import com.eventoitch.agenda.service.AgendaService;
+import com.eventoitch.agenda.util.TtlCache;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,10 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 @Primary
 @Slf4j
@@ -31,6 +35,10 @@ public class AgendaServiceImpl implements AgendaService {
 
     private final IAgendaRepository iAgendaRepository;
     private final EspacioClient espacioClient;
+
+    /** Los datos de un espacio casi no cambian: se reutilizan 30 s para no consultar Espacios en cada reserva. */
+    private final TtlCache<Long, EspacioDTO> cacheEspacios = new TtlCache<>(30_000);
+    private static final int MAX_DIAS_OCUPACION = 92;
 
     @Override
     @Transactional
@@ -80,6 +88,37 @@ public class AgendaServiceImpl implements AgendaService {
                 .findConflictos(espacioId, fechaInicio, fin, horaInicio, horaFin, null)
                 .stream().map(AgendaMapper::mapToAgendaResponseDTO).toList();
         return DisponibilidadDTO.builder().disponible(conflictos.isEmpty()).conflictos(conflictos).build();
+    }
+
+    @Override
+    public OcupacionEspacioDTO ocupacionEspacio(Long espacioId, LocalDate desde, LocalDate hasta, Long excluirAgendaId) {
+        LocalDate ini = desde != null ? desde : LocalDate.now();
+        LocalDate fin = hasta != null ? hasta : ini.plusDays(30);
+        if (fin.isBefore(ini)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "hasta debe ser igual o posterior a desde");
+        }
+        if (ChronoUnit.DAYS.between(ini, fin) + 1 > MAX_DIAS_OCUPACION) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El rango no puede pasar de " + MAX_DIAS_OCUPACION + " dias");
+        }
+        List<Agenda> reservas = iAgendaRepository.findOcupadas(espacioId, ini, fin, excluirAgendaId);
+
+        // Cada reserva se reparte en los dias que abarca dentro del rango pedido (mismo horario cada dia).
+        Map<LocalDate, List<OcupacionEspacioDTO.Franja>> porDia = new TreeMap<>();
+        for (Agenda a : reservas) {
+            LocalDate d = a.getFechaInicio().isBefore(ini) ? ini : a.getFechaInicio();
+            LocalDate ultimo = a.getFechaFin().isAfter(fin) ? fin : a.getFechaFin();
+            for (; !d.isAfter(ultimo); d = d.plusDays(1)) {
+                porDia.computeIfAbsent(d, k -> new ArrayList<>()).add(new OcupacionEspacioDTO.Franja(
+                        a.getIdAgenda(), a.getEventoId(), a.getTituloEvento(), a.getHoraInicio(), a.getHoraFin()));
+            }
+        }
+        List<OcupacionEspacioDTO.Dia> dias = porDia.entrySet().stream()
+                .map(e -> new OcupacionEspacioDTO.Dia(e.getKey(), e.getValue().stream()
+                        .sorted(java.util.Comparator.comparing(OcupacionEspacioDTO.Franja::horaInicio)).toList()))
+                .toList();
+        String nombre = reservas.isEmpty() ? null : reservas.get(0).getNombreEspacio();
+        return new OcupacionEspacioDTO(espacioId, nombre, ini, fin, dias);
     }
 
     @Override
@@ -188,7 +227,7 @@ public class AgendaServiceImpl implements AgendaService {
     private EspacioDTO validarEspacio(Long espacioId) {
         EspacioDTO espacio;
         try {
-            espacio = espacioClient.getEspacioById(espacioId);
+            espacio = cacheEspacios.get(espacioId, () -> espacioClient.getEspacioById(espacioId));
         } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Espacio no encontrado: " + espacioId);
         } catch (FeignException e) {

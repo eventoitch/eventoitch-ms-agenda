@@ -67,6 +67,16 @@ public class AgendaController {
                 AgendaFiltroDTO.builder().espacioId(espacioId).fecha(fecha).build()));
     }
 
+    /** Horarios ocupados de un espacio por dia. Ej: GET api/agenda/espacio/1/ocupacion?desde=2026-12-01&hasta=2026-12-31 */
+    @GetMapping("espacio/{espacioId}/ocupacion")
+    public ResponseEntity<OcupacionEspacioDTO> ocupacion(
+            @PathVariable Long espacioId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) Long excluirAgendaId) {
+        return ResponseEntity.ok(agendaService.ocupacionEspacio(espacioId, desde, hasta, excluirAgendaId));
+    }
+
     @GetMapping("disponibilidad")
     public ResponseEntity<DisponibilidadDTO> disponibilidad(
             @RequestParam Long espacioId,
