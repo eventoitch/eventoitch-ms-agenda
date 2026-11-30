@@ -7,6 +7,7 @@ import com.eventoitch.agenda.dto.AgendaUpdateDTO;
 import com.eventoitch.agenda.dto.EspacioDTO;
 import com.eventoitch.agenda.entity.Agenda;
 import com.eventoitch.agenda.repository.IAgendaRepository;
+import com.eventoitch.agenda.repository.BloqueoEspacioRepository;
 import com.eventoitch.agenda.service.impl.AgendaServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,13 +36,15 @@ class AgendaServiceImplTest {
     private IAgendaRepository repository;
     @Mock
     private EspacioClient espacioClient;
+    @Mock
+    private BloqueoEspacioRepository bloqueoRepository;
 
     private AgendaServiceImpl service;
     private AgendaRequestDTO request;
 
     @BeforeEach
     void setUp() {
-        service = new AgendaServiceImpl(repository, espacioClient);
+        service = new AgendaServiceImpl(repository, espacioClient, bloqueoRepository);
         request = AgendaRequestDTO.builder().eventoId(1L).tituloEvento("Torneo").espacioId(10L)
                 .fechaInicio(LocalDate.of(2026, 11, 5)).fechaFin(LocalDate.of(2026, 11, 6))
                 .horaInicio(LocalTime.of(10, 0)).horaFin(LocalTime.of(12, 0)).build();
@@ -62,7 +65,7 @@ class AgendaServiceImplTest {
 
     @Test
     void reservarGuardaCuandoNoHayConflictos() {
-        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1));
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, true));
         when(repository.findConflictos(eq(10L), any(), any(), any(), any(), isNull())).thenReturn(List.of());
         when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -78,7 +81,7 @@ class AgendaServiceImplTest {
     @Test
     void reservarSinFechaFinDuraUnDia() {
         request.setFechaFin(null);
-        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1));
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, true));
         when(repository.findConflictos(eq(10L), any(), any(), any(), any(), isNull())).thenReturn(List.of());
         when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -89,7 +92,7 @@ class AgendaServiceImplTest {
 
     @Test
     void elMismoEventoPuedeTenerVariasAgendas() {
-        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1));
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, true));
         when(repository.findConflictos(eq(10L), any(), any(), any(), any(), isNull())).thenReturn(List.of());
         when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -103,7 +106,7 @@ class AgendaServiceImplTest {
 
     @Test
     void reservarConTraslapeResponde409() {
-        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1));
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, true));
         Agenda otra = agendaActiva();
         otra.setEventoId(2L);
         when(repository.findConflictos(eq(10L), any(), any(), any(), any(), isNull())).thenReturn(List.of(otra));
@@ -245,7 +248,7 @@ class AgendaServiceImplTest {
 
     @Test
     void reservarReutilizaElEspacioEnCacheEntreReservas() {
-        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1));
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, true));
         when(repository.findConflictos(eq(10L), any(), any(), any(), any(), isNull())).thenReturn(List.of());
         when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -253,6 +256,63 @@ class AgendaServiceImplTest {
         service.reservar(request);
 
         verify(espacioClient, times(1)).getEspacioById(10L);
+    }
+
+    @Test
+    void bloqueaElEspacioAntesDeRevisarTraslapes() {
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, true));
+        when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.reservar(request);
+
+        var orden = inOrder(bloqueoRepository, repository);
+        orden.verify(bloqueoRepository).asegurarFila(10L);
+        orden.verify(bloqueoRepository).bloquear(10L);
+        orden.verify(repository).findConflictos(eq(10L), any(), any(), any(), any(), isNull());
+        orden.verify(repository).save(any(Agenda.class));
+    }
+
+    @Test
+    void mandaPermiteReservasYNoElNombreDelEstado() {
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "Activo", 1, true));
+        when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
+
+        assertDoesNotThrow(() -> service.reservar(request));
+    }
+
+    @Test
+    void espacioQueNoPermiteReservasResponde409() {
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, false));
+
+        var ex = assertThrows(ResponseStatusException.class, () -> service.reservar(request));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void sinPermiteReservasSeUsaElNombreDelEstado() {
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "MANTENIMIENTO", 1, null));
+
+        var ex = assertThrows(ResponseStatusException.class, () -> service.reservar(request));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+    }
+
+    @Test
+    void reservarDeNuevoUnaReservaDadaDeBajaLaReactiva() {
+        when(espacioClient.getEspacioById(10L)).thenReturn(new EspacioDTO(10L, "Auditorio", "DISPONIBLE", 1, true));
+        Agenda baja = agendaActiva();
+        baja.setEstatus(0);
+        when(repository.findFirstByEventoIdAndEspacioIdAndFechaInicioAndFechaFinAndHoraInicioAndHoraFinAndEstatus(
+                1L, 10L, request.getFechaInicio(), request.getFechaFin(), request.getHoraInicio(),
+                request.getHoraFin(), 0)).thenReturn(Optional.of(baja));
+        when(repository.save(any(Agenda.class))).thenAnswer(i -> i.getArgument(0));
+
+        var response = service.reservar(request);
+
+        assertEquals(5L, response.getIdAgenda());
+        assertEquals(1, response.getEstatus());
     }
 
     /** Evita el choque de nombres entre ArgumentMatchers.any() generico y el tipo Specification. */

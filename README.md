@@ -14,7 +14,7 @@ Un evento puede tener varias programaciones (distintos espacios o fechas). Cada 
 
 ## Cómo se relaciona con los otros servicios
 
-- **Consume Espacios** (`GET /api/espacios/{id}`) al reservar o cambiar de espacio. El espacio debe existir, estar activo y, si informa su `estado`, estar `DISPONIBLE`. Si Espacios falla, responde `503`. Guarda la respuesta en caché 30 segundos.
+- **Consume Espacios** (`GET /api/espacios/{id}`) al reservar o cambiar de espacio. El espacio debe existir, estar activo y permitir reservas (`permiteReservas`). Si Espacios no envía ese campo, se exige que `estado` sea `DISPONIBLE` cuando viene. Si Espacios falla, responde `503`. Guarda la respuesta en caché 30 segundos.
 - **Lo consume [ms-eventos](https://github.com/eventoitch/eventoitch-ms-eventos)** para reservar, consultar, reprogramar y liberar.
 - Reenvía el header `Authorization` en las llamadas salientes, con 3 segundos de tiempo límite.
 - No consulta a Eventos: **no verifica que `eventoId` exista**. Guarda una copia del título y del nombre del espacio para poder buscar por texto.
@@ -50,6 +50,10 @@ Authorization: Bearer <access_token>
 ### Regla de traslape
 
 Dos reservas activas chocan si son del **mismo espacio**, sus **fechas se cruzan** y sus **horas también**. El resultado es `409`.
+
+Esto también se cumple con peticiones simultáneas: antes de revisar el traslape se bloquea la fila del espacio en la tabla `bloqueo_espacio`, dentro de una transacción `READ_COMMITTED`. En TiDB requiere el modo de transacción pesimista (el predeterminado).
+
+Si se pide de nuevo una reserva dada de baja con el mismo evento, espacio, fechas y horas, se **reactiva** y conserva su `idAgenda`.
 
 Los horarios consecutivos no chocan: una reserva de 09:00 a 11:00 permite otra de 11:00 a 13:00.
 
@@ -220,7 +224,9 @@ Marcan las reservas como `DISPONIBLE` con `estatus = 0`; no las borran de la BD.
 | `409` | Traslape de horario o espacio no disponible |
 | `503` | Espacios no responde |
 
-Los errores de seguridad (`401`, `403`) traen `timestamp`, `status`, `error`, `mensaje`, `ruta` y `detalles`. Los demás usan el formato de Spring Boot, donde el texto viene en `message`.
+Todos los errores usan el formato común: `timestamp`, `status`, `error`, `mensaje`, `ruta` y `detalles`. En los errores de validación del cuerpo, `detalles` lista `campo` y `mensaje`.
+
+`GET /actuator/health` y `GET /actuator/info` no piden token.
 
 ## Cómo ejecutarlo
 
@@ -238,14 +244,14 @@ Los errores de seguridad (`401`, `403`) traen `timestamp`, `status`, `error`, `m
 | `DB_HOST` / `DB_PORT` | `localhost` / `3306` | Base de datos |
 | `DB_USER` / `DB_PASSWORD` | `root` / vacío | Credenciales |
 | `DB_SSL_MODE` | `PREFERRED` | En TiDB Cloud, `VERIFY_IDENTITY` |
-| `ESPACIOS_URL` | `http://localhost:8086` | URL de Espacios. Si está vacía, busca `espacios` en Eureka |
+| `ESPACIOS_URL` | `http://localhost:8086` | URL de Espacios. Si está vacía, busca `ms-espacios` en Eureka |
 | `EUREKA_ENABLED` | `false` | `true` para registrarse en Eureka |
 | `EUREKA_URL` | `http://localhost:8761/eureka/` | Servidor Eureka |
 | `MI_IP` | `127.0.0.1` | IP con la que se registra (por ejemplo, la de Tailscale) |
 
 `.env.example` solo es una referencia: Spring Boot **no carga `.env` automáticamente**. Exporta las variables en tu terminal o configúralas en tu IDE. No subas secretos al repositorio.
 
-> **Cuidado con Eureka:** este servicio se registra como `ms-agenda`, pero ms-eventos busca el nombre `agenda` cuando `AGENDA_URL` está vacía. Como no coinciden, define `AGENDA_URL` en Eventos.
+> **Eureka:** este servicio se registra como `ms-agenda`, el nombre que buscan ms-eventos y ms-qr.
 
 ### Arranque
 
@@ -269,6 +275,10 @@ En Windows se usa `mvnw.cmd`. Este repositorio todavía no tiene `Dockerfile`.
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8084/api/agenda/buscar
 ```
 
+## Despliegue
+
+Ver [DESPLIEGUE.md](DESPLIEGUE.md). Funciona con MySQL, MariaDB o TiDB (por defecto) y con PostgreSQL (`SPRING_PROFILES_ACTIVE=postgres`). Variables de hosting: [.env.produccion.example](.env.produccion.example). El puerto se toma de `PORT`; el SQL se imprime solo con `SHOW_SQL=true`.
+
 ## Estructura del código
 
 Dentro de `src/main/java/com/eventoitch/agenda/`:
@@ -285,4 +295,4 @@ Dentro de `src/main/java/com/eventoitch/agenda/`:
 
 ## Notas
 
-- `ddl-auto=update` modifica el esquema al arrancar y `show-sql=true` imprime las consultas. Revisa ambos si usas una BD compartida.
+- `DDL_AUTO` es `update` por defecto y modifica el esquema al arrancar; en producción usa `validate`.

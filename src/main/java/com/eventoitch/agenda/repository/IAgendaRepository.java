@@ -9,10 +9,16 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface IAgendaRepository extends JpaRepository<Agenda, Long>, JpaSpecificationExecutor<Agenda> {
 
     List<Agenda> findByEventoIdAndEstatusOrderByFechaInicioAscHoraInicioAsc(Long eventoId, Integer estatus);
+
+    /** Una reserva dada de baja identica a la pedida, para reactivarla en vez de duplicarla. */
+    Optional<Agenda> findFirstByEventoIdAndEspacioIdAndFechaInicioAndFechaFinAndHoraInicioAndHoraFinAndEstatus(
+            Long eventoId, Long espacioId, LocalDate fechaInicio, LocalDate fechaFin,
+            LocalTime horaInicio, LocalTime horaFin, Integer estatus);
 
     /** Reservas activas y ocupadas de un espacio que tocan el rango de fechas (para mostrar sus horarios ocupados). */
     @Query("SELECT a FROM Agenda a WHERE a.espacioId = :espacioId " +

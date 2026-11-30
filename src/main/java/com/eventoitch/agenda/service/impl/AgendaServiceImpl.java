@@ -7,6 +7,7 @@ import com.eventoitch.agenda.entity.EstadoDisponibilidad;
 import com.eventoitch.agenda.mapper.AgendaMapper;
 import com.eventoitch.agenda.repository.AgendaSpecs;
 import com.eventoitch.agenda.repository.IAgendaRepository;
+import com.eventoitch.agenda.repository.BloqueoEspacioRepository;
 import com.eventoitch.agenda.service.AgendaService;
 import com.eventoitch.agenda.util.TtlCache;
 import feign.FeignException;
@@ -16,6 +17,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -35,22 +37,29 @@ public class AgendaServiceImpl implements AgendaService {
 
     private final IAgendaRepository iAgendaRepository;
     private final EspacioClient espacioClient;
+    private final BloqueoEspacioRepository bloqueoRepository;
 
     /** Los datos de un espacio casi no cambian: se reutilizan 30 s para no consultar Espacios en cada reserva. */
     private final TtlCache<Long, EspacioDTO> cacheEspacios = new TtlCache<>(30_000);
     private static final int MAX_DIAS_OCUPACION = 92;
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AgendaResponseDTO reservar(AgendaRequestDTO request) {
         log.info("Reservando espacio {} para evento {}", request.getEspacioId(), request.getEventoId());
         LocalDate fechaFin = request.getFechaFin() != null ? request.getFechaFin() : request.getFechaInicio();
         validarRangos(request.getFechaInicio(), fechaFin, request.getHoraInicio(), request.getHoraFin());
         EspacioDTO espacio = validarEspacio(request.getEspacioId());
+        bloquearEspacio(request.getEspacioId());
         validarSinConflictos(request.getEspacioId(), request.getFechaInicio(), fechaFin,
                 request.getHoraInicio(), request.getHoraFin(), null);
 
-        Agenda agenda = AgendaMapper.mapToAgenda(request);
+        Agenda agenda = iAgendaRepository
+                .findFirstByEventoIdAndEspacioIdAndFechaInicioAndFechaFinAndHoraInicioAndHoraFinAndEstatus(
+                        request.getEventoId(), request.getEspacioId(), request.getFechaInicio(), fechaFin,
+                        request.getHoraInicio(), request.getHoraFin(), 0)
+                .orElseGet(Agenda::new);
+        AgendaMapper.applyRequest(agenda, request);
         agenda.setNombreEspacio(espacio.getNombre());
         return AgendaMapper.mapToAgendaResponseDTO(iAgendaRepository.save(agenda));
     }
@@ -117,7 +126,7 @@ public class AgendaServiceImpl implements AgendaService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AgendaResponseDTO actualizar(Long idAgenda, AgendaUpdateDTO request) {
         Agenda agenda = getAgendaActivaOrThrow(idAgenda);
         Long espacioId = request.getEspacioId() != null ? request.getEspacioId() : agenda.getEspacioId();
@@ -135,6 +144,7 @@ public class AgendaServiceImpl implements AgendaService {
         if (!espacioId.equals(agenda.getEspacioId())) {
             agenda.setNombreEspacio(validarEspacio(espacioId).getNombre());
         }
+        bloquearEspacio(espacioId);
         validarSinConflictos(espacioId, fechaInicio, fechaFin, horaInicio, horaFin, idAgenda);
 
         agenda.setEspacioId(espacioId);
@@ -204,6 +214,12 @@ public class AgendaServiceImpl implements AgendaService {
         }
     }
 
+    /** Debe tomarse antes de revisar traslapes: sin el, dos reservas simultaneas ven el espacio libre. */
+    private void bloquearEspacio(Long espacioId) {
+        bloqueoRepository.asegurarFila(espacioId);
+        bloqueoRepository.bloquear(espacioId);
+    }
+
     private void validarSinConflictos(Long espacioId, LocalDate fechaInicio, LocalDate fechaFin,
                                       LocalTime horaInicio, LocalTime horaFin, Long excluirAgendaId) {
         List<Agenda> conflictos = iAgendaRepository.findConflictos(espacioId, fechaInicio, fechaFin,
@@ -232,7 +248,10 @@ public class AgendaServiceImpl implements AgendaService {
         if (espacio.getEstatus() != null && espacio.getEstatus() == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Espacio inactivo: " + espacioId);
         }
-        if (espacio.getEstado() != null && !"DISPONIBLE".equalsIgnoreCase(espacio.getEstado())) {
+        // Los estados son un catalogo de Espacios: manda permiteReservas. El nombre solo se usa si no viene.
+        boolean reservable = espacio.getPermiteReservas() != null ? espacio.getPermiteReservas()
+                : espacio.getEstado() == null || "DISPONIBLE".equalsIgnoreCase(espacio.getEstado());
+        if (!reservable) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "El espacio " + espacioId + " no esta disponible (" + espacio.getEstado() + ")");
         }

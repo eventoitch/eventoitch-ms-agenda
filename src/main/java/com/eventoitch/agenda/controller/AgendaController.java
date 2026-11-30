@@ -5,10 +5,10 @@ import com.eventoitch.agenda.service.AgendaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -22,7 +22,8 @@ public class AgendaController {
 
     @PostMapping("reservar")
     public ResponseEntity<AgendaResponseDTO> reservar(@Valid @RequestBody AgendaRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(agendaService.reservar(request));
+        AgendaResponseDTO creada = agendaService.reservar(request);
+        return ResponseEntity.created(URI.create("/api/agenda/" + creada.getIdAgenda())).body(creada);
     }
 
     @GetMapping("{idAgenda}")
