@@ -15,8 +15,6 @@ public interface AgendaService {
     /** Todas las programaciones activas de un evento, ordenadas por fecha y hora. */
     List<AgendaResponseDTO> getByEvento(Long eventoId);
 
-    List<AgendaResponseDTO> getAll();
-
     /** Busqueda por evento, espacio, fecha o rango de fechas, hora o rango de horas. */
     List<AgendaResponseDTO> buscar(AgendaFiltroDTO filtro);
 
