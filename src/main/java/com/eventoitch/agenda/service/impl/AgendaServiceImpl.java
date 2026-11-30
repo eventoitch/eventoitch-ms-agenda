@@ -67,11 +67,6 @@ public class AgendaServiceImpl implements AgendaService {
     }
 
     @Override
-    public List<AgendaResponseDTO> getAll() {
-        return iAgendaRepository.findByEstatus(1).stream().map(AgendaMapper::mapToAgendaResponseDTO).toList();
-    }
-
-    @Override
     public List<AgendaResponseDTO> buscar(AgendaFiltroDTO filtro) {
         validarFiltro(filtro);
         Sort orden = Sort.by("fechaInicio", "horaInicio");

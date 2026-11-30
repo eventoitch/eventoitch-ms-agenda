@@ -25,11 +25,6 @@ public class AgendaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(agendaService.reservar(request));
     }
 
-    @GetMapping
-    public ResponseEntity<List<AgendaResponseDTO>> getAll() {
-        return ResponseEntity.ok(agendaService.getAll());
-    }
-
     @GetMapping("{idAgenda}")
     public ResponseEntity<AgendaResponseDTO> getById(@PathVariable Long idAgenda) {
         return ResponseEntity.ok(agendaService.getById(idAgenda));
@@ -40,7 +35,7 @@ public class AgendaController {
         return ResponseEntity.ok(agendaService.getByEvento(eventoId));
     }
 
-    /** Todos los parametros son opcionales y se combinan con AND. */
+    /** Listado unico de agendas activas. Parametros opcionales, combinados con AND; sin parametros las devuelve todas. */
     @GetMapping("buscar")
     public ResponseEntity<List<AgendaResponseDTO>> buscar(
             @RequestParam(required = false) Long eventoId,
@@ -57,14 +52,6 @@ public class AgendaController {
                 .espacioId(espacioId).espacio(espacio).fecha(fecha).fechaDesde(fechaDesde).fechaHasta(fechaHasta)
                 .hora(hora).horaDesde(horaDesde).horaHasta(horaHasta).build();
         return ResponseEntity.ok(agendaService.buscar(filtro));
-    }
-
-    @GetMapping("espacio/{espacioId}")
-    public ResponseEntity<List<AgendaResponseDTO>> getByEspacio(
-            @PathVariable Long espacioId,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
-        return ResponseEntity.ok(agendaService.buscar(
-                AgendaFiltroDTO.builder().espacioId(espacioId).fecha(fecha).build()));
     }
 
     /** Horarios ocupados de un espacio por dia. Ej: GET api/agenda/espacio/1/ocupacion?desde=2026-12-01&hasta=2026-12-31 */
