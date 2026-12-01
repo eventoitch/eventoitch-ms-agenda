@@ -30,6 +30,25 @@ Un evento puede tener varias programaciones (distintos espacios o fechas). Cada 
 
 El servicio despierta o arranca lento: el plan F1 no mantiene la app siempre activa y tiene 60 minutos de CPU al día. Antes de una demostración, abre `/actuator/health` con unos minutos de anticipación.
 
+### URL de los servicios
+
+| Servicio | Variable en este servicio | URL de producción |
+|---|---|---|
+| Agenda (este servicio) | — | `https://eventoitch-agenda-bdbzbecrgbakejcn.belgiumcentral-01.azurewebsites.net` |
+| Eventos (consume Agenda) | — | `https://eventoitch-ms-eventos.onrender.com` |
+| Asistencia | — | `https://eventoitch-ms-asistencia.onrender.com` |
+| Espacios | `ESPACIOS_URL` | _Pendiente_ |
+| Eureka (del equipo) | `EUREKA_URL` | _Pendiente_ |
+| API Gateway (del equipo) | — | _Pendiente_ |
+
+Cuando se publique una URL pendiente:
+
+1. Si tiene variable en este servicio, cámbiala en Azure: la aplicación → **Settings → Environment variables → App settings** → **Apply** (reinicia la app). Va sin `/` al final. Mientras no exista, puede dejarse el valor provisional `http://pendiente.invalid`.
+2. Para Eureka no basta la URL: sigue las variables de `.env.produccion.example` (`EUREKA_ENABLED=true` y las `EUREKA_INSTANCE_*`).
+3. Comprueba `/actuator/health`, prueba la integración y anota la URL en esta tabla.
+
+No escribas aquí contraseñas ni secretos (una URL de Eureka puede llevar usuario y contraseña: anótala sin ellos).
+
 ## Cómo se relaciona con los otros servicios
 
 - **Consume Espacios** (`GET /api/espacios/{id}`) al reservar o cambiar de espacio. El espacio debe existir, estar activo y permitir reservas (`permiteReservas`). Si Espacios no envía ese campo, se exige que `estado` sea `DISPONIBLE` cuando viene. Si Espacios falla, responde `503`. Guarda la respuesta en caché 30 segundos.
