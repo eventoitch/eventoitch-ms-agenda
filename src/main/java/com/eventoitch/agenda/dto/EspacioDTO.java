@@ -16,4 +16,5 @@ public class EspacioDTO {
     private String nombre;
     private String estado;
     private Integer estatus;
+    private Boolean permiteReservas;
 }
