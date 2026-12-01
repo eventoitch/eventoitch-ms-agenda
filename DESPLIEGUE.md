@@ -1,6 +1,7 @@
 # Despliegue de ms-agenda
 
-Destino: Railway, como **JAR sin Dockerfile**, según la distribución de ejemplo del documento del proyecto.
+Publicado en **Azure App Service** como **JAR sin Dockerfile**, según la distribución de ejemplo del documento del proyecto:
+https://eventoitch-agenda-bdbzbecrgbakejcn.belgiumcentral-01.azurewebsites.net
 
 ## 1. Base de datos
 
@@ -14,24 +15,57 @@ Cada servicio usa su propia base (MySQL) o esquema (PostgreSQL) con **su propio 
 - Si la base **ya tiene las tablas**, ejecuta solo lo que crea el usuario y no ejecutes el script de tablas.
 - **TiDB Cloud:** el usuario lleva el prefijo del clúster (`<prefijo>.ms_agenda`), también en `CREATE USER` y `GRANT`.
 - **Supabase:** usa la conexión **Session pooler** (puerto 5432, funciona por IPv4), no la *Transaction pooler* (6543). El usuario es `ms_agenda.<ref-del-proyecto>`. No agregues estos esquemas a los expuestos por su Data API.
-- Los scripts se probaron en MariaDB 11 y PostgreSQL 17 locales, **no en TiDB ni en Supabase**.
+- Los scripts se probaron en MariaDB 11 y PostgreSQL 17 locales. **Producción usa TiDB Cloud** sobre tablas que ya existían: se creó el usuario `<prefijo>.ms_agenda` y se aplicaron solo los cambios de esquema faltantes; el script completo de tablas no se ha ejecutado desde cero en TiDB. En Supabase no se ha probado.
 - Cambiar de motor **no copia los datos** existentes.
 
-## 2. Publicar
+## 2. Publicar en Azure
 
-Las plataformas despliegan desde GitHub: los cambios deben estar en la rama que elijas.
+Se usó una suscripción **Azure for Students** (crédito para estudiantes, sin tarjeta).
 
-1. En Railway: **New Project → Deploy from GitHub repo** y elige este repo. No lleva Dockerfile; Railpack detecta Maven por `pom.xml`.
-2. En **Variables**, captura las de `.env.produccion.example`. `RAILPACK_JDK_VERSION=17` es necesaria: sin ella usa Java 21.
-3. En **Settings → Deploy → Custom Start Command**:
-   ```
-   java $JAVA_OPTS -jar target/ms-agenda-0.0.1-SNAPSHOT.jar
-   ```
-4. En **Settings → Networking**, genera el dominio público. En **Healthcheck Path** pon `/actuator/health`.
+### Crear la aplicación (una sola vez)
 
-> La compilación en Railway **no se ha probado**. Lo comprobado es que el JAR de `mvn package` funciona con MariaDB y PostgreSQL. La documentación de Railpack consultada no describe sus comandos de compilación; si falla, revisa el log y define el comando de compilación `./mvnw -DskipTests clean package`.
+En el portal: **App Services → Create → Web App**.
 
-Alternativa en cualquier máquina virtual con Java 17: `./mvnw clean package` y `java -jar target/ms-agenda-0.0.1-SNAPSHOT.jar` con las variables exportadas.
+| Campo | Valor |
+|---|---|
+| Publish | **Code** |
+| Runtime stack | **Java 17**, servidor **Java SE** |
+| Sistema | Linux |
+| Plan | **Free F1** |
+| Región | Una permitida por tu suscripción y con cuota F1 |
+
+Las cuentas de estudiante limitan las regiones (política *Allowed resource deployment regions*) y puede que alguna tenga cuota F1 en `0`. Para ver las regiones permitidas:
+
+```bash
+az policy assignment list --query "[].parameters.listOfAllowedLocations.value"
+```
+
+En nuestro caso, North Central US tenía cuota F1 en `0` y la aplicación quedó en Belgium Central.
+
+### Variables
+
+En **Settings → Environment variables → App settings**, captura las de `.env.produccion.example`. Revisa que los nombres estén escritos exactamente igual: una variable mal escrita se ignora y se usa el valor por defecto. `WEBSITES_CONTAINER_START_TIME_LIMIT=1800` da más tiempo para arrancar. No hace falta comando de inicio.
+
+### Subir una versión
+
+Un merge a `main` **no** actualiza Azure. Requiere JDK 17 y Azure CLI:
+
+```bash
+git switch main && git pull
+./mvnw -B clean package          # debe terminar en BUILD SUCCESS
+az login --use-device-code
+az webapp deploy --resource-group <grupo> --name <app> \
+  --src-path target/ms-agenda-0.0.1-SNAPSHOT.jar --type jar
+```
+
+Comprueba que el JAR sea el recién compilado. Para ver el arranque:
+
+```bash
+az webapp log config -g <grupo> -n <app> --docker-container-logging filesystem
+az webapp log tail -g <grupo> -n <app>
+```
+
+Alternativa en cualquier máquina virtual con Java 17: `java -jar target/ms-agenda-0.0.1-SNAPSHOT.jar` con las variables exportadas.
 
 ## 3. Comprobar
 
@@ -40,11 +74,12 @@ curl https://<dominio>/actuator/health      # {"status":"UP"}
 curl -i https://<dominio>/api/agenda/1    # 401 sin token
 ```
 
-Después, con un access token real, prueba un endpoint y su integración con los demás servicios.
+Después prueba las consultas con la colección de [`postman/`](postman/) (ver el README) y la integración con los demás servicios.
 
 ## 4. Antes de la presentación
 
-- Un servicio gratuito de Render **se duerme tras 15 minutos** sin tráfico. Abre `/actuator/health` de todos varios minutos antes y comprueba que respondan `UP`.
-- Las 750 horas gratuitas al mes de Render se comparten entre los servicios gratuitos de un mismo espacio de trabajo.
+- El plan F1 no mantiene la app siempre activa y tiene **60 minutos de CPU al día**; si se agotan, la app se detiene hasta que se renueva la cuota. Evita reinicios innecesarios.
+- Abre `/actuator/health` varios minutos antes y comprueba que responda `UP`.
+- Configura `ESPACIOS_URL` con la URL real de Espacios.
 - La URL es pública y **todavía no hay control por rol**: cualquier usuario con un token válido puede usar todos los endpoints.
-- Las condiciones de los planes cambian: confírmalas en la página de cada proveedor.
+- Las condiciones de los planes cambian: confírmalas en la página del proveedor.

@@ -12,11 +12,29 @@ Un evento puede tener varias programaciones (distintos espacios o fechas). Cada 
 | Base de datos | `agendaITCH` (MySQL, MariaDB o TiDB) |
 | Stack | Java 17, Spring Boot 4.1.1, Spring Cloud 2025.1.3, JPA, OpenFeign, Eureka |
 
+## Producción
+
+| Dato | Valor |
+|---|---|
+| URL | `https://eventoitch-agenda-bdbzbecrgbakejcn.belgiumcentral-01.azurewebsites.net` |
+| Estado | [`/actuator/health`](https://eventoitch-agenda-bdbzbecrgbakejcn.belgiumcentral-01.azurewebsites.net/actuator/health) |
+| Plataforma | Azure App Service (plan F1, Java 17 SE, región Belgium Central) |
+| Docker | **JAR nativo, sin Docker** (este repo no tiene `Dockerfile` a propósito) |
+| Publicación | Manual: `az webapp deploy`. **Un merge a `main` no actualiza producción.** |
+| Base de datos | TiDB Cloud, `agendaITCH`, con usuario propio (solo `SELECT`, `INSERT`, `UPDATE`, `DELETE`) y `DDL_AUTO=validate` |
+| Registro en Eureka | Apagado (`EUREKA_ENABLED=false`): el equipo aún no publica el servidor |
+
+**Comprobado el 30-nov-2026:** `health` responde `UP`, sin token responde `401` y, con un token de prueba firmado con `JWT_SECRET`, las consultas leen la base de datos. También se comprobó en producción la llamada **Eventos → Agenda** con el token reenviado. No se han probado en producción las operaciones que crean o cambian datos.
+
+**Pendiente:** Falta la URL real de **Espacios** (`ESPACIOS_URL` es provisional): reservar o cambiar de espacio no funciona en producción.
+
+El servicio despierta o arranca lento: el plan F1 no mantiene la app siempre activa y tiene 60 minutos de CPU al día. Antes de una demostración, abre `/actuator/health` con unos minutos de anticipación.
+
 ## Cómo se relaciona con los otros servicios
 
 - **Consume Espacios** (`GET /api/espacios/{id}`) al reservar o cambiar de espacio. El espacio debe existir, estar activo y permitir reservas (`permiteReservas`). Si Espacios no envía ese campo, se exige que `estado` sea `DISPONIBLE` cuando viene. Si Espacios falla, responde `503`. Guarda la respuesta en caché 30 segundos.
 - **Lo consume [ms-eventos](https://github.com/eventoitch/eventoitch-ms-eventos)** para reservar, consultar, reprogramar y liberar.
-- Reenvía el header `Authorization` en las llamadas salientes, con 3 segundos de tiempo límite.
+- Reenvía el header `Authorization` en las llamadas salientes. El tiempo límite es de 3 segundos por defecto (en producción, 10 s para conectar y 60 s para leer).
 - No consulta a Eventos: **no verifica que `eventoId` exista**. Guarda una copia del título y del nombre del espacio para poder buscar por texto.
 
 Normalmente, las reservas se crean y cambian **a través de ms-eventos**. Si llamas a Agenda directamente, el estado del evento no se actualiza ni se notifica a nadie.
@@ -261,7 +279,12 @@ export DB_PASSWORD='<tu-password>'
 ./mvnw spring-boot:run
 ```
 
-En Windows se usa `mvnw.cmd`. Este repositorio todavía no tiene `Dockerfile`.
+En Windows se usa `mvnw.cmd`. Este repositorio no tiene `Dockerfile`: Agenda se entrega como **JAR nativo**. Para generarlo y ejecutarlo:
+
+```bash
+./mvnw clean package
+java -jar target/ms-agenda-0.0.1-SNAPSHOT.jar
+```
 
 ### Pruebas
 
@@ -274,6 +297,25 @@ En Windows se usa `mvnw.cmd`. Este repositorio todavía no tiene `Dockerfile`.
 ```bash
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8084/api/agenda/buscar
 ```
+
+## Postman
+
+| Archivo en `postman/` | Contenido |
+|---|---|
+| `ms-agenda.postman_collection.json` | Colección de este servicio |
+| `ms-agenda-produccion.postman_environment.json` | Ambiente de producción, **sin secretos** |
+
+1. En Postman: **Import** y elige los dos archivos.
+2. Arriba a la derecha, selecciona el ambiente **ms-agenda Produccion** (si dice *No Environment*, nada funciona).
+3. Pon el secreto del equipo en `jwt_secret` **solo como valor local**; no lo compartas ni lo sincronices. La colección firma un token de prueba de 15 minutos. Si ms-autenticacion te da un access token, ponlo en `token_manual`.
+4. Clic derecho en una carpeta → **Run folder**.
+
+Carpetas: 0. Salud; 1. Consultas (solo lectura); 2. Seguridad y errores (`401`, `404` y `400`); 3. MODIFICA DATOS DE PRODUCCION.
+
+- La carpeta **MODIFICA DATOS DE PRODUCCION** está bloqueada mientras `permitir_cambios` sea `no`. Si pones `si`, envía las peticiones una por una: crean, cambian o dan de baja datos reales.
+- El token de prueba usa el rol de la variable `rol` (`ADMIN`). No prueba el inicio de sesión.
+- Antes de subir cambios a la colección, revisa que el ambiente no tenga el secreto ni tokens.
+- Para correr en local, cambia `agenda_url` por `http://localhost:8084`.
 
 ## Despliegue
 
