@@ -22,7 +22,7 @@ Un evento puede tener varias programaciones (distintos espacios o fechas). Cada 
 | Docker | **JAR nativo, sin Docker** (este repo no tiene `Dockerfile` a propósito) |
 | Publicación | Manual: `az webapp deploy`. **Un merge a `main` no actualiza producción.** |
 | Base de datos | TiDB Cloud, `agendaITCH`, con usuario propio (solo `SELECT`, `INSERT`, `UPDATE`, `DELETE`) y `DDL_AUTO=validate` |
-| Registro en Eureka | Apagado (`EUREKA_ENABLED=false`): el equipo aún no publica el servidor |
+| Registro en Eureka | Activo (`EUREKA_ENABLED=true`, `hostName` público de Azure, `securePort` 443). Se registra como `MS-AGENDA` en el servidor del equipo. |
 
 **Comprobado el 30-nov-2026:** `health` responde `UP`, sin token responde `401` y, con un token de prueba firmado con `JWT_SECRET`, las consultas leen la base de datos. También se comprobó en producción la llamada **Eventos → Agenda** con el token reenviado. No se han probado en producción las operaciones que crean o cambian datos.
 
@@ -38,7 +38,7 @@ El servicio despierta o arranca lento: el plan F1 no mantiene la app siempre act
 | Eventos (consume Agenda) | — | `https://eventoitch-ms-eventos.onrender.com` |
 | Asistencia | — | `https://eventoitch-ms-asistencia.onrender.com` |
 | Espacios | `ESPACIOS_URL` | _Pendiente_ |
-| Eureka (del equipo) | `EUREKA_URL` | _Pendiente_ |
+| Eureka (del equipo) | `EUREKA_URL` | `https://eventoitch-eureka-server.onrender.com/eureka/` (sin usuario ni contraseña) |
 | API Gateway (del equipo) | — | _Pendiente_ |
 
 Cuando se publique una URL pendiente:
