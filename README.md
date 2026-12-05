@@ -60,7 +60,10 @@ Normalmente, las reservas se crean y cambian **a través de ms-eventos**. Si lla
 
 ## Autenticación
 
-Todos los endpoints de `/api/agenda` requieren un **access token** de ms-autenticacion:
+Los endpoints de `/api/agenda` requieren un **access token** de ms-autenticacion, salvo la lectura de
+programaciones (`GET /api/agenda/buscar`, `GET /api/agenda/evento/{eventoId}` y `GET /api/agenda/{idAgenda}`).
+Son públicas porque el catálogo del front sin sesión las pide a ms-eventos, que no tiene token que reenviar.
+Ocupación, disponibilidad y las escrituras siguen pidiendo token:
 
 ```
 Authorization: Bearer <access_token>

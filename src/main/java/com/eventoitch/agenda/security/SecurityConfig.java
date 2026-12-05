@@ -3,6 +3,7 @@ package com.eventoitch.agenda.security;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -25,6 +26,8 @@ import java.nio.charset.StandardCharsets;
  * Valida el JWT que emite ms-autenticacion (HS256, secreto compartido JWT_SECRET). Hay dos cadenas:
  * {@code /api/v1/interno/**} solo acepta tokens {@code SERVICIO} y el resto solo tokens {@code ACCESS}.
  * El claim {@code rol} se convierte en la autoridad {@code ROLE_<rol>} para usar {@code hasRole(...)}.
+ * Las programaciones (fechas y lugares de los eventos) se leen sin token: el catalogo publico del front
+ * las pide a ms-eventos, que no tiene token que reenviar en una consulta sin sesion.
  * Ver eventoitch-docs/guias/validacion-jwt.md.
  */
 @Configuration
@@ -32,6 +35,8 @@ import java.nio.charset.StandardCharsets;
 public class SecurityConfig {
 
     private static final String RUTAS_INTERNAS = "/api/v1/interno/**";
+    private static final String[] PROGRAMACIONES_PUBLICAS =
+            {"/api/agenda/buscar", "/api/agenda/evento/{eventoId:\\d+}", "/api/agenda/{idAgenda:\\d+}"};
 
     private final SecretKey clave;
     private final ManejadorErroresSeguridad manejadorErrores;
@@ -58,7 +63,7 @@ public class SecurityConfig {
     }
 
     /**
-     * Endpoints de recursos: solo access tokens de usuario.
+     * Endpoints de recursos: solo access tokens de usuario, salvo la lectura de programaciones.
      */
     @Bean
     @Order(2)
@@ -66,6 +71,7 @@ public class SecurityConfig {
         return base(http, decoder("ACCESS"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, PROGRAMACIONES_PUBLICAS).permitAll()
                         .anyRequest().authenticated())
                 .build();
     }
