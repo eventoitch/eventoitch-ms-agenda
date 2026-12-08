@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
  * El claim {@code rol} se convierte en la autoridad {@code ROLE_<rol>} para usar {@code hasRole(...)}.
  * Las programaciones (fechas y lugares de los eventos) se leen sin token: el catalogo publico del front
  * las pide a ms-eventos, que no tiene token que reenviar en una consulta sin sesion.
+ * Escribir en {@code /api/agenda/**} exige rol ORGANIZADOR, ADMINISTRADOR.
  * Ver eventoitch-docs/guias/validacion-jwt.md.
  */
 @Configuration
@@ -37,6 +38,9 @@ public class SecurityConfig {
     private static final String RUTAS_INTERNAS = "/api/v1/interno/**";
     private static final String[] PROGRAMACIONES_PUBLICAS =
             {"/api/agenda/buscar", "/api/agenda/evento/{eventoId:\\d+}", "/api/agenda/{idAgenda:\\d+}"};
+
+    private static final String RECURSOS = "/api/agenda/**";
+    private static final String[] PUEDEN_ESCRIBIR = {"ORGANIZADOR", "ADMINISTRADOR"};
 
     private final SecretKey clave;
     private final ManejadorErroresSeguridad manejadorErrores;
@@ -72,6 +76,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**", "/actuator/info", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, PROGRAMACIONES_PUBLICAS).permitAll()
+                        .requestMatchers(HttpMethod.POST, RECURSOS).hasAnyRole(PUEDEN_ESCRIBIR)
+                        .requestMatchers(HttpMethod.PUT, RECURSOS).hasAnyRole(PUEDEN_ESCRIBIR)
+                        .requestMatchers(HttpMethod.PATCH, RECURSOS).hasAnyRole(PUEDEN_ESCRIBIR)
+                        .requestMatchers(HttpMethod.DELETE, RECURSOS).hasAnyRole(PUEDEN_ESCRIBIR)
                         .anyRequest().authenticated())
                 .build();
     }

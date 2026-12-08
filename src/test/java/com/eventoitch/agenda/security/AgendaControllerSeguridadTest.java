@@ -8,10 +8,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -49,5 +52,19 @@ class AgendaControllerSeguridadTest {
         mvc.perform(post("/api/agenda/reservar").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/agenda/7")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void soloGestoresEscriben() throws Exception {
+        for (String rol : new String[]{"ESTUDIANTE", "INVITADO", "DOCENTE"}) {
+            mvc.perform(delete("/api/agenda/7").with(conRol(rol))).andExpect(status().isForbidden());
+        }
+        for (String rol : new String[]{"ORGANIZADOR", "ADMINISTRADOR"}) {
+            mvc.perform(delete("/api/agenda/7").with(conRol(rol))).andExpect(status().is2xxSuccessful());
+        }
+    }
+
+    private static RequestPostProcessor conRol(String rol) {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + rol));
     }
 }
